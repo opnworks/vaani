@@ -3,4 +3,5 @@ __pycache__/
 *.py[cod]
 .DS_Store
 .idea/
+talisman_report/
 
