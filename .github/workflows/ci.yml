@@ -1,7 +1,5 @@
-
 name: Vaani CI Pipeline
-
-run-name: Vaani CI - ${{ github.event_name == 'pull_request' && 'Pull Request' || 'Push' }} - ${{ github.head_ref || github.ref_name }}
+run-name: Validate & secure - ${{ github.event_name == 'pull_request' && 'Pull Request' || 'Push' }} - ${{ github.head_ref || github.ref_name }}
 
 on:
   pull_request:
@@ -36,7 +34,6 @@ jobs:
         run: make lint
 
   python-testing:
-    name: Run Pytest Suite
     runs-on: ubuntu-latest
     needs: python-linting
 
@@ -57,3 +54,20 @@ jobs:
 
       - name: Run Automated Tests
         run: make test
+
+  secret-scanning:
+    name: Scan for Exposed Secrets
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository Code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install Talisman
+        run: |
+          VERSION=v1.37.0 bash -c "$(curl --silent https://raw.githubusercontent.com/thoughtworks/talisman/main/install.sh)"
+
+      - name: Run Talisman Secret Scan
+        run: talisman --scan
