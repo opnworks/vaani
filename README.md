@@ -259,6 +259,9 @@ python -m pytest -v -m adapters      # only adapters/ tests
 python -m pytest -v -m application   # only application/ tests
 ```
 
+CI runs Ruff, pytest, and Talisman secret scanning on pushes and pull requests
+to `main`.
+
 This first version uses turn-based replies. Silero VAD detects when you stop speaking; full barge-in cancellation while Vaani is speaking is the next improvement.
 
 ## Contributing
