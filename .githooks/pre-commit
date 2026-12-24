@@ -1,0 +1,31 @@
+#!/bin/sh
+set -e
+
+ALLOWED_DOMAINS="gmail.com yahoo.com protonmail.com"
+
+echo "Checking commit author email..."
+EMAIL=$(git config user.email || true)
+
+if [ -z "$EMAIL" ]; then
+  echo "Commit blocked: no git user.email is configured."
+  echo "Set one with: git config user.email you@gmail.com"
+  exit 1
+fi
+
+DOMAIN=$(printf '%s' "$EMAIL" | tr '[:upper:]' '[:lower:]' | sed 's/.*@//')
+
+ALLOWED=0
+for d in $ALLOWED_DOMAINS; do
+  if [ "$DOMAIN" = "$d" ]; then
+    ALLOWED=1
+    break
+  fi
+done
+
+if [ "$ALLOWED" -ne 1 ]; then
+  echo "Commit blocked: '$EMAIL' is not a personal email address.❗️"
+  echo "Set a personal address with: git config user.email you@gmail.com"
+  exit 1
+fi
+
+echo "Commit author email is valid ✅"
