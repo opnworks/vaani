@@ -1,0 +1,94 @@
+name: Commit Email Check
+
+run-name: Commit email check - ${{ github.event_name == 'pull_request' && 'Pull Request' || 'Push' }} - ${{ github.head_ref || github.ref_name }}
+
+on:
+  pull_request:
+    branches:
+      - main
+
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  check-commit-emails:
+    name: Reject Work Email Commits
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          # Full history is needed to read every commit in the range
+          fetch-depth: 0
+
+      - name: Check author and committer emails
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_SHA: ${{ github.sha }}
+          ALLOWED_DOMAINS: >-
+            gmail.com googlemail.com outlook.com hotmail.com live.com
+            yahoo.com icloud.com me.com proton.me protonmail.com
+            users.noreply.github.com
+        run: |
+          set -euo pipefail
+
+          ZERO_SHA="0000000000000000000000000000000000000000"
+          VIOLATIONS=0
+
+          # Print one line per commit: "<sha> <author email> <committer email>"
+          list_commits() {
+            if [ "$EVENT_NAME" = "pull_request" ]; then
+              git log --format='%H %ae %ce' "$PR_BASE_SHA..$PR_HEAD_SHA"
+            elif [ -n "$PUSH_BEFORE_SHA" ] && [ "$PUSH_BEFORE_SHA" != "$ZERO_SHA" ]; then
+              git log --format='%H %ae %ce' "$PUSH_BEFORE_SHA..$PUSH_SHA"
+            else
+              # New branch with no earlier commit to compare against: check only the pushed commit
+              git log --format='%H %ae %ce' -n 1 "$PUSH_SHA"
+            fi
+          }
+
+          # Returns success if the email's domain is on the allowlist
+          is_personal_email() {
+            local domain
+            domain=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed 's/.*@//')
+
+            for allowed in $ALLOWED_DOMAINS; do
+              if [ "$domain" = "$allowed" ]; then
+                return 0
+              fi
+            done
+            return 1
+          }
+
+          # Records a violation and prints an error if the email is not personal
+          check_email() {
+            local short_sha="$1" role="$2" email="$3"
+
+            if ! is_personal_email "$email"; then
+              echo "::error::Commit $short_sha has a work $role email: $email"
+              VIOLATIONS=$((VIOLATIONS + 1))
+            fi
+          }
+
+          while read -r sha author_email committer_email; do
+            short_sha="${sha:0:8}"
+            check_email "$short_sha" "author" "$author_email"
+            check_email "$short_sha" "committer" "$committer_email"
+          done < <(list_commits)
+
+          if [ "$VIOLATIONS" -gt 0 ]; then
+            echo "Found $VIOLATIONS work email address(es)."
+            echo "Rewrite the affected commits with a personal email and push again."
+            exit 1
+          fi
+
+          echo "All commit emails are personal."
